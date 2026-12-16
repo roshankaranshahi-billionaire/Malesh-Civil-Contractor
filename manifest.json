@@ -1,0 +1,9 @@
+{
+  "name": "Malesh Civil Contractor App",
+  "short_name": "Malesh Civil",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#F3F6FA",
+  "theme_color": "#1E3A5F",
+  "description": "4-Site Civil Contractor Workflow, Labour Attendance, Cash & GPay Ledger, and Excel Reporting PWA"
+}

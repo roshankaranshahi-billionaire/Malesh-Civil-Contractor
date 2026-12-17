@@ -5,5 +5,17 @@
   "display": "standalone",
   "background_color": "#F3F6FA",
   "theme_color": "#1E3A5F",
-  "description": "4-Site Civil Contractor Workflow, Labour Attendance, Cash & GPay Ledger, and Excel Reporting PWA"
+  "description": "4-Site Civil Contractor, Labour Attendance, Cash & GPay Ledger, and Excel Reporting PWA",
+  "icons": [
+    {
+      "src": "assets/logo-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/logo-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
 }

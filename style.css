@@ -660,3 +660,19 @@ body {
     flex: 1;
   }
 }
+.site-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.btn-inline-edit {
+  padding: 3px 9px;
+  font-size: 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(15, 23, 42, 0.18);
+  background: rgba(255, 255, 255, 0.85);
+  color: #0f172a;
+  cursor: pointer;
+  flex-shrink: 0;
+}

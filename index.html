@@ -4,34 +4,32 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#E0F2FE" />
-  <title>Malesh Civil Contractor</title>
+  <title>Himalaya Construction</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="style.css" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<link rel="icon" type="image/png" sizes="192x192" href="assets/logo-192.png" />
-<link rel="apple-touch-icon" href="assets/logo-192.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/logo-192.png" />
+  <link rel="apple-touch-icon" href="assets/logo-192.png" />
 </head>
 <body>
   <div id="splash-screen" class="splash-screen">
-  <img src="assets/logo-512.png" alt="Malesh Civil Contractor" class="splash-logo" />
-  <div class="splash-title">Malesh Civil Contractor</div>
-</div>
-  <header class="topbar topbar-brand-row">
-  <img src="assets/logo-mark.png" alt="Malesh Civil Contractor Logo" class="topbar-strip-logo" />
-  <div>
-    <div class="topbar-kicker">Civil Contracting Workflow</div>
-    <h1>Malesh Civil Contractor</h1>
-    <p>Active Sites • Labour & Uchal • Suppliers & Challans • Excel Reports</p>
-  </div>
-  <div class="top-btns">
-    <button class="btn-soft" onclick="addNewSite()">+ Add Site</button>
-    <button class="btn-terracotta" onclick="openPaymentModal(1)">+ Receive ₹</button>
-  </div>
-  </header>
+    <img src="assets/logo-512.png" alt="Himalaya Construction" class="splash-logo" />
+      </div>
 
+  <header class="topbar topbar-brand-row">
+    <img src="assets/logo-mark.png" alt="Himalaya Construction Logo" class="topbar-strip-logo" />
+    <div>
+            <h1>Himalaya Construction</h1>
+      <p>Active Sites • Labours • Suppliers & Challans • Excel Reports</p>
+    </div>
+    <div class="top-btns" id="sitesTopBtns">
+  <button class="btn-soft" onclick="addNewSite()">+ Add Site</button>
+  <button class="btn-terracotta" onclick="openPaymentModal(1)">+ Receive ₹</button>
+</div>
+  </header>
   <aside class="sidebar">
     <div class="brand">
-      <h2>Malesh Civil</h2>
+      <h2>Himalaya Construction</h2>
       <span>Site & Project Suite</span>
     </div>
     <button class="side-btn active" data-tab="sites" onclick="switchTab('sites')">Sites & Clients</button>
@@ -41,7 +39,7 @@
   </aside>
 
   <main class="main">
-        <section id="tab-sites">
+    <section id="tab-sites">
       <div class="toolbar">
         <input type="text" id="siteSearch" class="search-input" placeholder="Search site or client..." oninput="renderSites()" />
         <div class="filter-row">
@@ -124,8 +122,25 @@
       </div>
 
       <div class="panel-card">
-        <div class="panel-title">Supplier Ledger & Pending Balances</div>
+        <div class="panel-title" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <span>Supplier Ledger & Pending Balances</span>
+          <span class="att-pill" id="supplierCountBadge">Suppliers: 0</span>
+        </div>
         <div class="item-list" id="supplierList"></div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-title" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <span>Site Supervisors, Payouts & Work Notes</span>
+          <span class="att-pill" id="supervisorCountBadge">Supervisors: 0</span>
+        </div>
+        <div class="form-grid-4">
+          <input type="text" id="supVisName" class="field-input" placeholder="Supervisor name" />
+          <input type="text" id="supVisPhone" class="field-input" placeholder="Phone (optional)" />
+          <select id="supVisSiteSelect" class="field-select"></select>
+          <button class="btn-terracotta" onclick="addSupervisor()">+ Add Supervisor</button>
+        </div>
+        <div class="item-list" id="supervisorList" style="margin-top:14px;"></div>
       </div>
     </section>
 
@@ -133,13 +148,18 @@
       <div class="panel-card">
         <div class="panel-title">Cash vs. GPay / Online Summary</div>
         <div class="report-grid" id="reportSummaryGrid"></div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <button class="btn-terracotta" onclick="exportExcelWorkbook()">Download Multi-Sheet Excel (.xlsx)</button>
-          <button class="btn-soft" onclick="exportJsonBackup()">Backup JSON</button>
-          <label class="btn-sky" style="cursor:pointer;">
-            Restore JSON
-            <input type="file" accept=".json" style="display:none;" onchange="importJsonBackup(event)" />
-          </label>
+
+        <div class="form-grid-4" style="margin-top:14px;align-items:end;">
+          <div class="form-group" style="margin:0;">
+            <label>From Date (Excel Filter)</label>
+            <input type="date" id="reportFromDate" class="field-input" />
+          </div>
+          <div class="form-group" style="margin:0;">
+            <label>To Date (Excel Filter)</label>
+            <input type="date" id="reportToDate" class="field-input" />
+          </div>
+          <button class="btn-terracotta" onclick="exportExcelWorkbook()">Download Excel (.xlsx)</button>
+          <button class="btn-outline" onclick="clearReportDates()">All Dates</button>
         </div>
       </div>
     </section>
@@ -252,6 +272,37 @@
       <div class="modal-footer">
         <button class="btn-outline" onclick="closeSupPayModal()">Cancel</button>
         <button class="btn-terracotta" onclick="saveSupplierPayment()">Save Payment</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="supVisPayModal">
+    <div class="modal">
+      <h3 id="supVisPayTitle">Pay Supervisor</h3>
+      <input type="hidden" id="supVisPayId" />
+      <input type="hidden" id="supVisPayEditIndex" value="-1" />
+      <div class="form-group">
+        <label>Date</label>
+        <input type="date" id="supVisPayDate" />
+      </div>
+      <div class="form-group">
+        <label>Amount (₹)</label>
+        <input type="number" id="supVisPayAmount" placeholder="0" />
+      </div>
+      <div class="form-group">
+        <label>Payment Mode</label>
+        <select id="supVisPayMode">
+          <option value="Cash">Cash</option>
+          <option value="GPay">GPay / Online</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Work Note (what work was done)</label>
+        <input type="text" id="supVisPayNote" placeholder="e.g., Slab supervision, material unloading" />
+      </div>
+      <div class="modal-footer">
+        <button class="btn-outline" onclick="closeSupVisPayModal()">Cancel</button>
+        <button class="btn-terracotta" onclick="saveSupervisorPayment()">Save</button>
       </div>
     </div>
   </div>

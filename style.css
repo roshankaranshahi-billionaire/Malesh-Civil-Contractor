@@ -676,3 +676,69 @@ body {
   cursor: pointer;
   flex-shrink: 0;
 }
+.received-stat {
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.history-modal {
+  max-width: 560px;
+  width: 100%;
+}
+
+.history-filters {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.history-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.history-editable .history-row {
+  border-color: #94a3b8;
+  background: #f8fafc;
+}
+
+.history-row.is-selected {
+  border-color: #c2410c;
+  background: #fff7ed;
+}
+
+.history-editor {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #e2e8f0;
+}
+
+@media (max-width: 640px) {
+  .modal-backdrop.open {
+    align-items: flex-end;
+  }
+
+  .history-modal {
+    border-radius: 16px 16px 0 0;
+    max-height: 88vh;
+    overflow-y: auto;
+  }
+}

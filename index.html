@@ -203,6 +203,10 @@
         <input type="number" id="payAmount" placeholder="0" />
       </div>
       <div class="form-group">
+        <label>Payment Date</label>
+        <input type="date" id="payDate" />
+      </div>
+      <div class="form-group">
         <label>Payment Mode</label>
         <div class="mode-toggle">
           <div class="mode-opt selected" id="optCash" onclick="selectPayMode('Cash')">Cash</div>
@@ -316,7 +320,67 @@
       </div>
     </div>
   </div>
-
+<div class="modal-backdrop" id="receivedHistoryModal" onclick="closeReceivedHistoryModal()">
+    <div class="modal history-modal" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 id="receivedHistoryTitle">Received History</h3>
+        <button type="button" class="btn-outline" onclick="closeReceivedHistoryModal()">Close</button>
+      </div>
+      <div class="history-filters">
+        <label>From <input type="date" id="histFromDate" onchange="renderReceivedHistoryList()" /></label>
+        <label>To <input type="date" id="histToDate" onchange="renderReceivedHistoryList()" /></label>
+        <button type="button" class="btn-outline" id="histEditToggleBtn" onclick="toggleHistoryEditMode()">Edit</button>
+      </div>
+      <div id="receivedHistoryList" class="history-list"></div>
+      <div id="receivedEditorBox" class="history-editor" style="display:none;">
+        <input type="hidden" id="histSiteId" />
+        <input type="hidden" id="histEntryId" />
+        <div class="form-group">
+          <label>Date</label>
+          <input type="date" id="histDate" />
+        </div>
+        <div class="form-group">
+          <label>Amount (₹)</label>
+          <input type="number" id="histAmount" min="1" step="any" />
+        </div>
+        <div class="form-group">
+          <label>Mode</label>
+          <select id="histMode">
+            <option value="Cash">Cash</option>
+            <option value="GPay">GPay / Online</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Note</label>
+          <input type="text" id="histNote" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-outline" onclick="closeReceivedHistoryModal()">Cancel</button>
+        <button type="button" class="btn-terracotta" onclick="saveReceivedHistoryChanges()">Save Changes</button>
+      </div>
+    </div>
+  </div>
+  <div class="modal-backdrop" id="excelRangeModal" onclick="closeExcelRangeModal()">
+    <div class="modal" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3>Select Excel Date Range</h3>
+        <button type="button" class="btn-outline" onclick="closeExcelRangeModal()">Close</button>
+      </div>
+      <div class="form-group">
+        <label>From Date</label>
+        <input type="date" id="excelModalFromDate" />
+      </div>
+      <div class="form-group">
+        <label>To Date</label>
+        <input type="date" id="excelModalToDate" />
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-outline" onclick="downloadAllDatesExcel()">All Dates</button>
+        <button type="button" class="btn-terracotta" onclick="confirmExcelRangeDownload()">Download Excel</button>
+      </div>
+    </div>
+  </div>
   <script src="app.js"></script>
 </body>
 </html>

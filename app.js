@@ -86,12 +86,11 @@ function addSiteExpense(siteId, amount) {
 
 function escapeHtml(str) {
   return String(str || '')
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
-
 function switchTab(tab) {
   const topBtns = document.getElementById('sitesTopBtns');
   if (topBtns) {
@@ -182,13 +181,15 @@ function renderSites() {
           </div>
           <div class="site-title-row">
             <div class="site-title">${escapeHtml(site.name || site.label)}</div>
-            <button type="button" class="btn-inline-edit" onclick="event.stopPropagation(); openEditModal(${site.id});">Edit</button>
-          </div>
+                     </div>
           <div class="site-client">${site.client ? 'Client: ' + escapeHtml(site.client) : 'Client: —'}</div>
         </div>
-                <div class="site-body">
+             <div class="site-body">
           <div class="stats-row">
-            <div><div class="stat-lbl">Received</div><div class="stat-val">${fmtINR(rec)}</div></div>
+            <div class="received-stat" ondblclick="openReceivedHistoryModal(${site.id})" ontouchend="handleReceivedTap(${site.id}, event)">
+              <div class="stat-lbl">Received</div>
+              <div class="stat-val">${fmtINR(rec)}</div>
+            </div>
             <div><div class="stat-lbl">Spent</div><div class="stat-val">${fmtINR(spent)}</div></div>
             <div><div class="stat-lbl">Balance</div><div class="stat-val">${fmtINR(bal)}</div></div>
           </div>
@@ -198,6 +199,10 @@ function renderSites() {
           </div>
           <div class="card-btns">
             <button class="btn-outline" onclick="openEditModal(${site.id})">${site.name ? 'Edit Site' : '+ Site Name'}</button>
+            <button class="btn-outline" onclick="openReceivedHistoryModal(${site.id})">History</button>
+            ${(!site.name && !site.client && rec === 0 && spent === 0)
+              ? `<button class="btn-outline" onclick="deleteEmptySite(${site.id})">Delete</button>`
+              : ''}
             <button class="btn-card-pay" onclick="openPaymentModal(${site.id})">+ Receive ₹</button>
           </div>
         </div>
@@ -286,6 +291,8 @@ function openPaymentModal(siteId) {
   ).join('');
   document.getElementById('payAmount').value = '';
   document.getElementById('payNote').value = '';
+  const payDateEl = document.getElementById('payDate');
+  if (payDateEl) payDateEl.value = new Date().toISOString().slice(0, 10);
   selectPayMode('Cash');
   document.getElementById('paymentModal').classList.add('open');
 }
@@ -304,31 +311,229 @@ function saveClientPayment() {
   const siteId = Number(document.getElementById('paySiteSelect').value);
   const amount = Number(document.getElementById('payAmount').value);
   const note = document.getElementById('payNote').value.trim();
+  const payDate = document.getElementById('payDate')?.value || new Date().toISOString().slice(0, 10);
   if (!amount || amount <= 0) {
     alert('Enter a valid amount.');
     return;
   }
-  const site = appData.sites.find(s => s.id === siteId);
-  if (site) {
-    if (selectedMode === 'Cash') site.receivedCash = Number(site.receivedCash || 0) + amount;
-    else site.receivedGpay = Number(site.receivedGpay || 0) + amount;
+  const site = appData.sites.find(s => Number(s.id) === siteId);
+  if (!site) return;
 
-    appData.clientPayments.push({
-      date: new Date().toISOString().slice(0, 10),
-      siteId,
-      label: site.label,
-      siteName: site.name,
-      client: site.client,
-      amount,
-      mode: selectedMode,
-      note
-    });
-    persist();
-    renderSites();
-    closePaymentModal();
-  }
+  ensurePaymentEntriesHaveIds();
+  appData.clientPayments.push({
+    id: `pay_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    date: payDate,
+    siteId,
+    label: site.label,
+    siteName: site.name,
+    client: site.client,
+    amount,
+    mode: selectedMode,
+    note
+  });
+  recalculateSiteReceived(siteId);
+  persist();
+  renderSites();
+  closePaymentModal();
 }
 
+let lastReceivedTap = { siteId: null, time: 0 };
+let historyEditMode = false;
+let historyDraftPayments = null;
+let selectedHistoryEntryId = null;
+
+function handleReceivedTap(siteId, event) {
+  const now = Date.now();
+  if (lastReceivedTap.siteId === siteId && now - lastReceivedTap.time < 350) {
+    if (event) event.preventDefault();
+    lastReceivedTap = { siteId: null, time: 0 };
+    openReceivedHistoryModal(siteId);
+    return;
+  }
+  lastReceivedTap = { siteId, time: now };
+}
+
+function ensurePaymentEntriesHaveIds() {
+  if (!Array.isArray(appData.clientPayments)) appData.clientPayments = [];
+  const today = new Date().toISOString().slice(0, 10);
+  appData.clientPayments.forEach((p, idx) => {
+    if (!p.id) p.id = `pay_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
+    if (!p.date) p.date = today;
+  });
+}
+
+function recalculateSiteReceived(siteId) {
+  ensurePaymentEntriesHaveIds();
+  const idNum = Number(siteId);
+  const site = appData.sites.find(s => Number(s.id) === idNum);
+  if (!site) return;
+
+  const entries = appData.clientPayments.filter(p => Number(p.siteId) === idNum);
+  let cash = 0;
+  let gpay = 0;
+  entries.forEach(p => {
+    const amt = Number(p.amount || 0);
+    if (String(p.mode).toLowerCase() === 'gpay') gpay += amt;
+    else cash += amt;
+  });
+
+  site.receivedCash = cash;
+  site.receivedGpay = gpay;
+  site.received = cash + gpay;
+}
+
+function openReceivedHistoryModal(siteId) {
+  ensurePaymentEntriesHaveIds();
+  const idNum = Number(siteId);
+  const now = new Date();
+  const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+  const today = now.toISOString().slice(0, 10);
+
+  historyEditMode = false;
+  selectedHistoryEntryId = null;
+  historyDraftPayments = JSON.parse(JSON.stringify(appData.clientPayments));
+
+  document.getElementById('histSiteId').value = String(idNum);
+  document.getElementById('histFromDate').value = monthStart;
+  document.getElementById('histToDate').value = today;
+  document.getElementById('histEditToggleBtn').textContent = 'Edit';
+  document.getElementById('receivedEditorBox').style.display = 'none';
+
+  const site = appData.sites.find(s => Number(s.id) === idNum);
+  document.getElementById('receivedHistoryTitle').textContent =
+    `Received History — ${site?.name || `Site ${idNum}`}`;
+
+  renderReceivedHistoryList();
+  document.getElementById('receivedHistoryModal').classList.add('open');
+}
+
+function closeReceivedHistoryModal() {
+  historyDraftPayments = null;
+  selectedHistoryEntryId = null;
+  historyEditMode = false;
+  document.getElementById('receivedHistoryModal').classList.remove('open');
+}
+
+function toggleHistoryEditMode() {
+  historyEditMode = !historyEditMode;
+  document.getElementById('histEditToggleBtn').textContent = historyEditMode ? 'Editing' : 'Edit';
+  renderReceivedHistoryList();
+}
+
+function renderReceivedHistoryList() {
+  const siteId = Number(document.getElementById('histSiteId').value);
+  const from = document.getElementById('histFromDate').value;
+  const to = document.getElementById('histToDate').value;
+  const listEl = document.getElementById('receivedHistoryList');
+  listEl.className = historyEditMode ? 'history-list history-editable' : 'history-list';
+
+  const rows = (historyDraftPayments || [])
+    .filter(p => Number(p.siteId) === siteId)
+    .filter(p => (!from || p.date >= from) && (!to || p.date <= to))
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+
+  if (!rows.length) {
+    listEl.innerHTML = `<div class="empty-state">No entries in this date range.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = rows.map(p => {
+    const active = p.id === selectedHistoryEntryId ? 'is-selected' : '';
+    return `
+      <div class="history-row ${active}" onclick="selectHistoryEntry('${p.id}')">
+        <div>
+          <strong>${escapeHtml(p.date)}</strong> • ${escapeHtml(p.mode || 'Cash')}
+          <div class="item-sub">${escapeHtml(p.note || '')}</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <strong>${fmtZeroINR(p.amount)}</strong>
+          ${historyEditMode ? `
+            <button type="button" class="btn-outline" onclick="event.stopPropagation(); selectHistoryEntry('${p.id}')">Edit</button>
+            <button type="button" class="btn-outline" onclick="event.stopPropagation(); deleteDraftEntry('${p.id}')">Delete</button>
+          ` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function selectHistoryEntry(entryId) {
+  const entry = (historyDraftPayments || []).find(p => p.id === entryId);
+  if (!entry) return;
+  selectedHistoryEntryId = entryId;
+  historyEditMode = true;
+  document.getElementById('histEditToggleBtn').textContent = 'Editing';
+
+  document.getElementById('histEntryId').value = entry.id;
+  document.getElementById('histDate').value = entry.date || '';
+  document.getElementById('histAmount').value = Number(entry.amount || 0);
+  document.getElementById('histMode').value = entry.mode === 'GPay' ? 'GPay' : 'Cash';
+  document.getElementById('histNote').value = entry.note || '';
+  document.getElementById('receivedEditorBox').style.display = 'block';
+  renderReceivedHistoryList();
+}
+
+function deleteDraftEntry(entryId) {
+  const idx = (historyDraftPayments || []).findIndex(p => p.id === entryId);
+  if (idx === -1) return;
+  const entry = historyDraftPayments[idx];
+  if (!confirm(`Delete ${fmtZeroINR(entry.amount)} on ${entry.date}?`)) return;
+  historyDraftPayments.splice(idx, 1);
+  if (selectedHistoryEntryId === entryId) {
+    selectedHistoryEntryId = null;
+    document.getElementById('receivedEditorBox').style.display = 'none';
+  }
+  renderReceivedHistoryList();
+}
+
+function saveReceivedHistoryChanges() {
+  const siteId = Number(document.getElementById('histSiteId').value);
+  const editorVisible = document.getElementById('receivedEditorBox').style.display !== 'none';
+
+  if (editorVisible) {
+    const entryId = document.getElementById('histEntryId').value;
+    const entry = (historyDraftPayments || []).find(p => p.id === entryId);
+    const nextAmt = Number(document.getElementById('histAmount').value);
+    if (entry) {
+      if (Number.isNaN(nextAmt) || nextAmt <= 0) {
+        alert('Enter a valid positive amount.');
+        return;
+      }
+      entry.date = document.getElementById('histDate').value || entry.date;
+      entry.amount = nextAmt;
+      entry.mode = document.getElementById('histMode').value === 'GPay' ? 'GPay' : 'Cash';
+      entry.note = document.getElementById('histNote').value.trim();
+    }
+  }
+
+  appData.clientPayments = historyDraftPayments || [];
+  recalculateSiteReceived(siteId);
+  persist();
+  renderSites();
+  syncSiteDropdowns();
+  if (document.getElementById('tab-reports')?.style.display === 'block') renderReports();
+  closeReceivedHistoryModal();
+}
+
+function deleteEmptySite(siteId) {
+  const idNum = Number(siteId);
+  const idx = appData.sites.findIndex(s => Number(s.id) === idNum);
+  if (idx === -1) return;
+  const site = appData.sites[idx];
+  const hasPayments = (appData.clientPayments || []).some(p => Number(p.siteId) === idNum);
+  const hasWorkers = (appData.workers || []).some(w => Number(w.siteId) === idNum);
+  const hasSpent = Number(site.spent || 0) > 0 || (Number(site.receivedCash || 0) + Number(site.receivedGpay || 0)) > 0;
+
+  if ((site.name && site.name.trim()) || (site.client && site.client.trim()) || hasPayments || hasWorkers || hasSpent) {
+    alert('Only blank, unused sites can be deleted.');
+    return;
+  }
+
+  appData.sites.splice(idx, 1);
+  persist();
+  renderSites();
+  syncSiteDropdowns();
+}
 function addWorker() {
   const name = document.getElementById('workerName').value.trim();
   const skill = document.getElementById('workerSkill').value;
@@ -888,6 +1093,51 @@ function inDateRange(dateStr, fromDate, toDate) {
   return true;
 }
 
+function openExcelRangeModal() {
+  const today = new Date().toISOString().slice(0, 10);
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const fromInput = document.getElementById('reportFromDate');
+  const toInput = document.getElementById('reportToDate');
+
+  document.getElementById('excelModalFromDate').value = fromInput?.value || monthStart;
+  document.getElementById('excelModalToDate').value = toInput?.value || today;
+  document.getElementById('excelRangeModal').classList.add('open');
+}
+
+function closeExcelRangeModal() {
+  document.getElementById('excelRangeModal').classList.remove('open');
+}
+
+function confirmExcelRangeDownload() {
+  const fromDate = document.getElementById('excelModalFromDate').value;
+  const toDate = document.getElementById('excelModalToDate').value;
+  if (fromDate && toDate && fromDate > toDate) {
+    alert('From Date cannot be after To Date.');
+    return;
+  }
+  if (document.getElementById('reportFromDate')) document.getElementById('reportFromDate').value = fromDate;
+  if (document.getElementById('reportToDate')) document.getElementById('reportToDate').value = toDate;
+  closeExcelRangeModal();
+  exportExcelWorkbook();
+}
+
+function downloadAllDatesExcel() {
+  clearReportDates();
+  closeExcelRangeModal();
+  exportExcelWorkbook();
+}
+
+function getWorkerSkill(workerName, siteId) {
+  const w = (appData.workers || []).find(item =>
+    String(item.name || '').trim().toLowerCase() === String(workerName || '').trim().toLowerCase() &&
+    (!item.siteId || Number(item.siteId) === Number(siteId))
+  );
+  const raw = String(w?.skill || '').toLowerCase();
+  if (raw.includes('unskill')) return 'Unskilled';
+  if (raw.includes('skill')) return 'Skilled';
+  return w?.skill || 'Unspecified';
+}
+
 function exportExcelWorkbook() {
   if (typeof XLSX === 'undefined') {
     alert('Excel library requires internet on first load.');
@@ -896,184 +1146,150 @@ function exportExcelWorkbook() {
 
   const fromDate = document.getElementById('reportFromDate')?.value || '';
   const toDate = document.getElementById('reportToDate')?.value || '';
-  const rangeLabel = (fromDate || toDate) ? `${fromDate || 'Start'}_to_${toDate || 'Today'}` : 'All_Dates';
+  if (!fromDate && !toDate) {
+    openExcelRangeModal();
+    return;
+  }
 
+  const rangeLabel = `${fromDate || 'Start'}_to_${toDate || 'Today'}`;
   const wb = XLSX.utils.book_new();
-  const allTx = [];
+  const ledger = [];
+  const byDateMap = new Map();
 
-  const clientRows = appData.clientPayments
-    .filter(c => inDateRange(c.date, fromDate, toDate))
-    .map(c => {
-      const siteName = getSiteDisplayName(c.siteId);
-      allTx.push({
-        Date: c.date,
-        Site: siteName,
-        Category: 'Client Received',
-        Person_Or_Supplier: c.client || 'Client',
-        Work_Or_Note: c.note || '',
-        Mode: c.mode || '',
-        Money_In: Number(c.amount || 0),
-        Money_Out: 0
-      });
-      return {
-        Date: c.date,
-        Site: siteName,
-        Client: c.client || '',
-        Amount_Received: Number(c.amount || 0),
-        Mode: c.mode || '',
-        Note: c.note || ''
-      };
-    });
-
-  const payoutRows = appData.payouts
-    .filter(p => inDateRange(p.date, fromDate, toDate))
-    .map(p => {
-      const siteName = getSiteDisplayName(p.siteId);
-      allTx.push({
-        Date: p.date,
-        Site: siteName,
-        Category: p.type || 'Labour Payment',
-        Person_Or_Supplier: p.workerName || '',
-        Work_Or_Note: p.note || '',
-        Mode: p.mode || '',
-        Money_In: 0,
-        Money_Out: Number(p.amount || 0)
-      });
-      return {
-        Date: p.date,
-        Site: siteName,
-        Worker_Name: p.workerName || '',
-        Type: p.type || '',
-        Amount_Paid: Number(p.amount || 0),
-        Mode: p.mode || '',
-        Note: p.note || ''
-      };
-    });
-
-  const supRows = [];
-  appData.suppliers.forEach(sup => {
-    const siteName = getSiteDisplayName(sup.siteId);
-    const pays = (sup.payments || []).filter(pay => inDateRange(pay.date, fromDate, toDate));
-    pays.forEach(pay => {
-      allTx.push({
-        Date: pay.date,
-        Site: siteName,
-        Category: 'Supplier Payment',
-        Person_Or_Supplier: sup.name || '',
-        Work_Or_Note: `${sup.category || ''}${sup.challanRef ? ' • Ref: ' + sup.challanRef : ''}`,
-        Mode: pay.mode || '',
-        Money_In: 0,
-        Money_Out: Number(pay.amount || 0)
-      });
-    });
-
-    if (inDateRange(sup.date, fromDate, toDate) || pays.length > 0) {
-      supRows.push({
-        Date: sup.date,
-        Site: siteName,
-        Supplier: sup.name || '',
-        Category: sup.category || '',
-        Challan_Ref: sup.challanRef || '',
-        Bill_Amount: Number(sup.billAmount || 0),
-        Paid_Amount: Number(sup.paidAmount || 0),
-        Pending_Amount: Math.max(0, Number(sup.billAmount || 0) - Number(sup.paidAmount || 0))
+  const touchDate = d => {
+    if (!byDateMap.has(d)) {
+      byDateMap.set(d, {
+        Date: d,
+        Client_Cash: 0,
+        Client_GPay: 0,
+        Supervisor_Out: 0,
+        Supplier_Out: 0,
+        Skilled_Labour_Out: 0,
+        Unskilled_Labour_Out: 0,
+        Net_Day_INR: 0
       });
     }
-  });
+    return byDateMap.get(d);
+  };
 
-  const supVisRows = [];
-  appData.supervisors.forEach(v => {
-    const siteName = getSiteDisplayName(v.siteId);
-    const pays = (v.payments || []).filter(p => inDateRange(p.date, fromDate, toDate));
-    pays.forEach(p => {
-      allTx.push({
-        Date: p.date,
-        Site: siteName,
-        Category: 'Supervisor Payment',
-        Person_Or_Supplier: v.name || '',
-        Work_Or_Note: p.note || '',
-        Mode: p.mode || '',
-        Money_In: 0,
-        Money_Out: Number(p.amount || 0)
+  const clientRows = (appData.clientPayments || [])
+    .filter(c => inDateRange(c.date, fromDate, toDate))
+    .map(c => {
+      const site = appData.sites.find(s => Number(s.id) === Number(c.siteId));
+      const person = c.client || site?.client || 'Client';
+      const mode = c.mode || 'Cash';
+      const amt = Number(c.amount || 0);
+      const day = touchDate(c.date);
+      if (String(mode).toLowerCase().includes('gpay') || String(mode).toLowerCase().includes('online')) day.Client_GPay += amt;
+      else day.Client_Cash += amt;
+      day.Net_Day_INR += amt;
+
+      ledger.push({
+        Date: c.date,
+        Site: getSiteDisplayName(c.siteId),
+        Type: 'Client Received',
+        Name: person,
+        Skill_Or_Category: 'Client Payment',
+        Mode: mode,
+        In_INR: amt,
+        Out_INR: 0,
+        Note: c.note || ''
       });
-      supVisRows.push({
-        Date: p.date,
-        Site: siteName,
-        Supervisor: v.name || '',
-        Phone: v.phone || '',
-        Amount_Paid: Number(p.amount || 0),
-        Mode: p.mode || '',
-        Work_Done_Note: p.note || ''
-      });
+      return { Date: c.date, Site: getSiteDisplayName(c.siteId), Client_Name: person, Mode: mode, Amount_INR: amt, Note: c.note || '' };
     });
+
+  const labourRows = (appData.payouts || [])
+    .filter(p => inDateRange(p.date, fromDate, toDate))
+    .map(p => {
+      const skill = getWorkerSkill(p.workerName, p.siteId);
+      const mode = p.mode || 'Cash';
+      const amt = Number(p.amount || 0);
+      const day = touchDate(p.date);
+      if (skill === 'Unskilled') day.Unskilled_Labour_Out += amt;
+      else day.Skilled_Labour_Out += amt;
+      day.Net_Day_INR -= amt;
+
+      ledger.push({
+        Date: p.date,
+        Site: getSiteDisplayName(p.siteId),
+        Type: 'Labour Payout',
+        Name: p.workerName || '',
+        Skill_Or_Category: skill,
+        Mode: mode,
+        In_INR: 0,
+        Out_INR: amt,
+        Note: p.note || ''
+      });
+      return { Date: p.date, Site: getSiteDisplayName(p.siteId), Worker_Name: p.workerName || '', Skill: skill, Type: p.type || '', Mode: mode, Amount_INR: amt, Note: p.note || '' };
+    });
+
+  const supOutRows = [];
+  (appData.supervisors || []).forEach(v => {
+    (v.payments || [])
+      .filter(pay => inDateRange(pay.date, fromDate, toDate))
+      .forEach(pay => {
+        const mode = pay.mode || 'Cash';
+        const amt = Number(pay.amount || 0);
+        const day = touchDate(pay.date);
+        day.Supervisor_Out += amt;
+        day.Net_Day_INR -= amt;
+
+        ledger.push({
+          Date: pay.date,
+          Site: getSiteDisplayName(v.siteId),
+          Type: 'Supervisor Payout',
+          Name: v.name || '',
+          Skill_Or_Category: 'Supervisor',
+          Mode: mode,
+          In_INR: 0,
+          Out_INR: amt,
+          Note: pay.note || ''
+        });
+        supOutRows.push({ Date: pay.date, Site: getSiteDisplayName(v.siteId), Role: 'Supervisor', Name: v.name || '', Ref_Or_Note: pay.note || '', Mode: mode, Amount_INR: amt });
+      });
   });
 
-  allTx.sort((a, b) => (a.Date || '').localeCompare(b.Date || ''));
+  (appData.suppliers || []).forEach(sup => {
+    (sup.payments || [])
+      .filter(pay => inDateRange(pay.date, fromDate, toDate))
+      .forEach(pay => {
+        const mode = pay.mode || 'Cash';
+        const amt = Number(pay.amount || 0);
+        const day = touchDate(pay.date);
+        day.Supplier_Out += amt;
+        day.Net_Day_INR -= amt;
 
-  let totalInCash = 0;
-  let totalInGpay = 0;
-  let totalOutCash = 0;
-  let totalOutGpay = 0;
-
-  allTx.forEach(row => {
-    const mode = String(row.Mode || '').toLowerCase();
-    const isGpay = mode.includes('gpay') || mode.includes('online');
-    totalInCash += isGpay ? 0 : Number(row.Money_In || 0);
-    totalInGpay += isGpay ? Number(row.Money_In || 0) : 0;
-    totalOutCash += isGpay ? 0 : Number(row.Money_Out || 0);
-    totalOutGpay += isGpay ? Number(row.Money_Out || 0) : 0;
+        ledger.push({
+          Date: pay.date,
+          Site: getSiteDisplayName(sup.siteId),
+          Type: 'Supplier Payout',
+          Name: sup.name || '',
+          Skill_Or_Category: sup.category || 'Supplier',
+          Mode: mode,
+          In_INR: 0,
+          Out_INR: amt,
+          Note: sup.challanRef ? `Ref: ${sup.challanRef}` : ''
+        });
+        supOutRows.push({ Date: pay.date, Site: getSiteDisplayName(sup.siteId), Role: 'Supplier', Name: sup.name || '', Ref_Or_Note: sup.challanRef || sup.category || '', Mode: mode, Amount_INR: amt });
+      });
   });
 
-  let runningBalance = 0;
-  const allTxWithBalance = allTx.map(row => {
-    runningBalance += Number(row.Money_In || 0) - Number(row.Money_Out || 0);
-    return {
-      ...row,
-      Running_Balance: runningBalance
-    };
+  ledger.sort((a, b) => String(a.Date || '').localeCompare(String(b.Date || '')));
+  let running = 0;
+  const ledgerWithBal = ledger.map(r => {
+    running += Number(r.In_INR || 0) - Number(r.Out_INR || 0);
+    return { ...r, Running_Balance_INR: running };
   });
 
-  const totalMoneyIn = totalInCash + totalInGpay;
-  const totalMoneyOut = totalOutCash + totalOutGpay;
-  const netCashFlow = totalMoneyIn - totalMoneyOut;
+  const summaryByDate = Array.from(byDateMap.values()).sort((a, b) => String(a.Date).localeCompare(String(b.Date)));
 
-  const summaryRows = [
-    { Metric: 'Date Range', Cash: fromDate || 'Start', GPay_Online: toDate || 'Today', Total: rangeLabel },
-    { Metric: 'Money In (Client Receipts)', Cash: totalInCash, GPay_Online: totalInGpay, Total: totalMoneyIn },
-    { Metric: 'Money Out (Labour + Suppliers + Supervisors)', Cash: totalOutCash, GPay_Online: totalOutGpay, Total: totalMoneyOut },
-    { Metric: 'Net Cash Flow (In - Out)', Cash: totalInCash - totalOutCash, GPay_Online: totalInGpay - totalOutGpay, Total: netCashFlow }
-  ];
-
-  const sitesRows = appData.sites.map(s => ({
-    Site: s.label,
-    Site_Name: s.name || '',
-    Client: s.client || '',
-    Cash_Received: Number(s.receivedCash || 0),
-    GPay_Received: Number(s.receivedGpay || 0),
-    Total_Received: Number(s.receivedCash || 0) + Number(s.receivedGpay || 0),
-    Total_Spent: Number(s.spent || 0),
-    Balance: (Number(s.receivedCash || 0) + Number(s.receivedGpay || 0)) - Number(s.spent || 0)
-  }));
-
-  const workerRows = appData.workers.map(w => ({
-    Site: getSiteDisplayName(w.siteId),
-    Worker_Name: w.name || '',
-    Skill: w.skill || '',
-    Pay_Cycle: w.payCycle || '',
-    Rate: Number(w.rate || 0),
-    Total_Uchal: workerAdvanceTotal(w.id)
-  }));
-
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), 'Cash_Flow_Summary');
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(allTxWithBalance), 'All_Transactions');
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sitesRows), 'Sites_Summary');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ledgerWithBal), 'Date_Wise_Ledger');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryByDate), 'Summary_By_Date');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(clientRows), 'Client_Receipts');
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(supVisRows), 'Supervisors');
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(payoutRows), 'Labour_Payouts');
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(supRows), 'Suppliers');
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(workerRows), 'Workers');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(labourRows), 'Labour_Payouts');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(supOutRows), 'Supervisors_Suppliers');
 
-  XLSX.writeFile(wb, `Malesh_Civil_Report_${rangeLabel}.xlsx`);
+  XLSX.writeFile(wb, `Himalaya_Construction_${rangeLabel}.xlsx`);
 }
 
 function exportJsonBackup() {

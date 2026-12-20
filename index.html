@@ -17,8 +17,8 @@
       </div>
 
   <header class="topbar topbar-brand-row">
-    <img src="assets/logo-mark.png" alt="Himalaya Construction Logo" class="topbar-strip-logo" />
-    <div>
+    <img src="assets/logo-mark.png" alt="Himalaya Construction Logo" class="topbar-strip-logo" style="cursor:pointer;" onclick="openLoginModal()" title="Click to Login / Switch Account" />
+  <div>
             <h1>Himalaya Construction</h1>
       <p>Active Sites • Labours • Suppliers & Challans • Excel Reports</p>
     </div>
@@ -381,6 +381,91 @@
       </div>
     </div>
   </div>
+    <div class="modal-backdrop" id="workerCalendarModal" onclick="closeWorkerCalendarModal()">
+    <div class="modal" style="max-width:680px;" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 id="calWorkerTitle">Worker Calendar</h3>
+        <button type="button" class="btn-outline" onclick="closeWorkerCalendarModal()">Close</button>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+        <button type="button" class="btn-outline" onclick="shiftCalendarMonth(-1)">Prev Month</button>
+        <strong id="calMonthLabel"></strong>
+        <button type="button" class="btn-outline" onclick="shiftCalendarMonth(1)">Next Month</button>
+      </div>
+      <div style="font-size:12px;margin-bottom:10px;">
+        Tap any day up to today: <strong>Unmarked → P → P+OT → H → A → Clear</strong> (<code>OT</code> = extra per-day pay on top of that day).
+      </div>
+      <div id="workerCalendarGrid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;"></div>
+      <div id="workerCalendarSummary" style="margin-top:12px;"></div>
+    </div>
+  </div>
+      <div class="modal-backdrop" id="deleteWorkerModal" onclick="closeDeleteWorkerModal()">
+    <div class="modal" style="max-width:540px;" onclick="event.stopPropagation()">
+      <h3 id="deleteWorkerTitle">Select Entries to Delete</h3>
+      <input type="hidden" id="deleteWorkerId" />
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
+          <input type="checkbox" id="selectAllPayoutChecks" onchange="toggleAllPayoutChecks(this.checked)" />
+          Select all entries
+        </label>
+        <button type="button" class="btn-outline" style="padding:4px 8px;font-size:12px;" onclick="clearDeleteModalChecks()">Clear</button>
+      </div>
+      <div id="deleteWorkerPayoutList" style="max-height:260px;overflow:auto;display:flex;flex-direction:column;gap:6px;"></div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-top:12px;cursor:pointer;">
+        <input type="checkbox" id="deleteWorkerProfileCheck" />
+        Also remove this worker from the roster (and their attendance)
+      </label>
+      <div class="modal-footer">
+        <button type="button" class="btn-outline" onclick="closeDeleteWorkerModal()">Cancel</button>
+        <button type="button" class="btn-terracotta" onclick="confirmSelectedWorkerDeletes()">Delete Selected</button>
+      </div>
+    </div>
+  </div>
+    <!-- Add inside <header class="topbar topbar-brand-row"> on the logo <img> -->
+    <!-- Paste right before <script src="app.js"></script> -->
+  <div class="modal-backdrop" id="authLoginModal" style="display:none;z-index:9999;">
+    <div class="modal" onclick="event.stopPropagation()">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+        <img src="assets/logo-mark.png" alt="Logo" style="width:40px;height:40px;border-radius:8px;object-fit:contain;" />
+        <div>
+          <h3 style="margin:0;">Client Login</h3>
+          <small id="authBusinessLabel" style="color:#64748b;">Himalaya Construction</small>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>User ID</label>
+        <input type="text" id="loginUserId" placeholder="Enter User ID" autocomplete="username" />
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="loginPassword" placeholder="Enter Password" autocomplete="current-password" />
+      </div>
+
+      <div id="loginErrorMsg" style="display:none;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;padding:8px 10px;border-radius:8px;font-size:13px;margin-bottom:10px;"></div>
+      <div id="loginInfoMsg" style="display:none;color:#065f46;background:#ecfdf5;border:1px solid #a7f3d0;padding:8px 10px;border-radius:8px;font-size:13px;margin-bottom:10px;"></div>
+
+      <div class="modal-footer" style="justify-content:space-between;align-items:center;">
+        <button type="button" class="btn-outline" onclick="requestPasswordReset()">Forgot Password</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn-outline" id="authCloseBtn" onclick="closeLoginModal()">Close</button>
+          <button type="button" class="btn-terracotta" id="loginSubmitBtn" onclick="submitClientLogin()">Login</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="frozenOverlayModal" style="display:none;z-index:10000;background:rgba(15,23,42,0.92);">
+    <div class="modal" style="max-width:460px;text-align:center;" onclick="event.stopPropagation()">
+      <img src="assets/logo-512.png" alt="Logo" style="width:72px;height:72px;border-radius:14px;object-fit:contain;margin:0 auto 12px;" />
+      <h3 style="margin:0 0 8px;">Account / Service Paused</h3>
+      <p id="frozenNoticeText" style="color:#334155;font-size:14px;line-height:1.5;margin:0 0 16px;">
+        Service temporarily paused. Contact Rocket Reach Advertisement.
+      </p>
+      <button type="button" class="btn-terracotta" onclick="openLoginModal(true)">Switch Account / Retry</button>
+    </div>
+  </div>
+
   <script src="app.js"></script>
 </body>
 </html>

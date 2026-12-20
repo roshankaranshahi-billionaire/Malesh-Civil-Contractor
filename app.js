@@ -1,3 +1,146 @@
+const AUTH_API_BASE = 'https://rocketreachadvertisment.com/api';
+const BUSINESS_ID = 'HIMALAYA_CONSTRUCTION';
+const AUTH_SESSION_KEY = `rr_auth_${BUSINESS_ID}`;
+
+function getAuthSession() {
+  try {
+    return JSON.parse(localStorage.getItem(AUTH_SESSION_KEY) || 'null');
+  } catch {
+    return null;
+  }
+}
+
+function setAuthSession(user) {
+  localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(user));
+}
+
+function clearAuthSession() {
+  localStorage.removeItem(AUTH_SESSION_KEY);
+}
+
+function openLoginModal(fromFrozen = false) {
+  const frozenEl = document.getElementById('frozenOverlayModal');
+  const modalEl = document.getElementById('authLoginModal');
+  const labelEl = document.getElementById('authBusinessLabel');
+  const errEl = document.getElementById('loginErrorMsg');
+  const infoEl = document.getElementById('loginInfoMsg');
+
+  if (fromFrozen && frozenEl) frozenEl.style.display = 'none';
+  if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+  if (infoEl) { infoEl.style.display = 'none'; infoEl.textContent = ''; }
+  if (labelEl) labelEl.textContent = `Business ID: ${BUSINESS_ID}`;
+  if (modalEl) modalEl.style.display = 'flex';
+}
+
+function closeLoginModal() {
+  const modalEl = document.getElementById('authLoginModal');
+  if (modalEl) modalEl.style.display = 'none';
+}
+
+function showFrozenOverlay(notice) {
+  const frozenEl = document.getElementById('frozenOverlayModal');
+  const textEl = document.getElementById('frozenNoticeText');
+  if (textEl && notice) textEl.textContent = notice;
+  if (frozenEl) frozenEl.style.display = 'flex';
+}
+
+async function submitClientLogin() {
+  const userId = (document.getElementById('loginUserId')?.value || '').trim();
+  const password = document.getElementById('loginPassword')?.value || '';
+  const errEl = document.getElementById('loginErrorMsg');
+  const infoEl = document.getElementById('loginInfoMsg');
+  const btn = document.getElementById('loginSubmitBtn');
+
+  if (errEl) errEl.style.display = 'none';
+  if (infoEl) infoEl.style.display = 'none';
+
+  if (!userId || !password) {
+    if (errEl) {
+      errEl.textContent = 'Please enter both User ID and Password.';
+      errEl.style.display = 'block';
+    }
+    return;
+  }
+
+  if (btn) { btn.disabled = true; btn.textContent = 'Checking...'; }
+
+  try {
+    const res = await fetch(`${AUTH_API_BASE}/login.php`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        business_id: BUSINESS_ID,
+        user_id: userId,
+        password
+      })
+    });
+
+    const data = await res.json().catch(() => ({}));
+
+    if (res.status === 423) {
+      closeLoginModal();
+      showFrozenOverlay(data.error || 'Service temporarily paused. Contact Rocket Reach Advertisement.');
+      return;
+    }
+
+    if (!res.ok || !data.ok) {
+      if (errEl) {
+        errEl.textContent = data.error || 'Invalid login credentials.';
+        errEl.style.display = 'block';
+      }
+      return;
+    }
+
+    setAuthSession(data.user);
+    closeLoginModal();
+    if (infoEl) {
+      infoEl.textContent = `Signed in as ${data.user.user_id}`;
+    }
+  } catch {
+    if (errEl) {
+      errEl.textContent = 'Network error. Check internet or API connection.';
+      errEl.style.display = 'block';
+    }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Login'; }
+  }
+}
+
+async function requestPasswordReset() {
+  const userId = (document.getElementById('loginUserId')?.value || '').trim();
+  const errEl = document.getElementById('loginErrorMsg');
+  const infoEl = document.getElementById('loginInfoMsg');
+
+  if (errEl) errEl.style.display = 'none';
+  if (infoEl) infoEl.style.display = 'none';
+
+  if (!userId) {
+    if (errEl) {
+      errEl.textContent = 'Enter your User ID first, then click Forgot Password.';
+      errEl.style.display = 'block';
+    }
+    return;
+  }
+
+  try {
+    const res = await fetch(`${AUTH_API_BASE}/request_reset.php`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ business_id: BUSINESS_ID, username: userId })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (infoEl) {
+      infoEl.textContent = data.message || 'Password reset request sent to Super Admin.';
+      infoEl.style.display = 'block';
+    }
+  } catch {
+    if (errEl) {
+      errEl.textContent = 'Could not send reset request right now.';
+      errEl.style.display = 'block';
+    }
+  }
+}
+
 const STORAGE_KEY = 'malesh_civil_full_v8';
 
 function getDefaultState() {
@@ -200,8 +343,8 @@ function renderSites() {
           <div class="card-btns">
             <button class="btn-outline" onclick="openEditModal(${site.id})">${site.name ? 'Edit Site' : '+ Site Name'}</button>
             <button class="btn-outline" onclick="openReceivedHistoryModal(${site.id})">History</button>
-            ${(!site.name && !site.client && rec === 0 && spent === 0)
-              ? `<button class="btn-outline" onclick="deleteEmptySite(${site.id})">Delete</button>`
+            ${(Number(site.id) !== 1 && String(site.name || '').trim().toLowerCase() !== 'site 1')
+              ? `<button class="btn-outline" onclick="deleteSite('${escapeHtml(String(site.id))}', event)">Delete</button>`
               : ''}
             <button class="btn-card-pay" onclick="openPaymentModal(${site.id})">+ Receive ₹</button>
           </div>
@@ -534,6 +677,79 @@ function deleteEmptySite(siteId) {
   renderSites();
   syncSiteDropdowns();
 }
+const CLIENT_STORAGE_KEY = 'rra_himalaya_state_v1';
+let activeCalWorkerId = null;
+let activeCalMonth = new Date().toISOString().slice(0, 7);
+
+function getTodayLocalISO() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+function saveAllState() {
+  persist();
+  try {
+    localStorage.setItem(CLIENT_STORAGE_KEY, JSON.stringify(appData));
+  } catch (e) {
+    console.warn('Subfolder storage warning:', e);
+  }
+}
+
+function attKey(date, siteId, workerId) {
+  return `${date}__${siteId}__${workerId}`;
+}
+
+function normalizeAtt(raw) {
+  if (!raw) return { p: false, h: false, ot: 0, a: false };
+  if (typeof raw === 'string') {
+    return { p: raw === 'P', h: raw === 'H', ot: raw === 'OT' ? 1 : 0, a: raw === 'A' };
+  }
+  return {
+    p: Boolean(raw.p),
+    h: Boolean(raw.h),
+    ot: Number(raw.ot || 0),
+    a: Boolean(raw.a)
+  };
+}
+
+function cycleAtt(raw) {
+  const cur = normalizeAtt(raw);
+  if (!cur.p && !cur.h && !cur.ot && !cur.a) return { p: true, h: false, ot: 0, a: false };
+  if (cur.p && !cur.ot) return { p: true, h: false, ot: 1, a: false };
+  if (cur.p && cur.ot) return { p: false, h: true, ot: 0, a: false };
+  if (cur.h) return { p: false, h: false, ot: 0, a: true };
+  return null;
+}
+
+function workerAdvanceTotal(workerId) {
+  return (appData.payouts || [])
+    .filter(p => Number(p.workerId) === Number(workerId))
+    .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+}
+
+function computeWorkerStats(worker, monthPrefix = '') {
+  const rate = Number(worker.rate || 0);
+  const suffix = `__${worker.siteId}__${worker.id}`;
+  let pCount = 0, hCount = 0, otCount = 0, aCount = 0;
+
+  Object.entries(appData.attendance || {}).forEach(([key, raw]) => {
+    if (!key.endsWith(suffix)) return;
+    const datePart = key.slice(0, 10);
+    if (monthPrefix && !datePart.startsWith(monthPrefix)) return;
+    const e = normalizeAtt(raw);
+    if (e.a) aCount++;
+    else {
+      if (e.p) pCount++;
+      if (e.h) hCount++;
+      otCount += Number(e.ot || 0);
+    }
+  });
+
+  const earned = (pCount * rate) + (hCount * (rate / 2)) + (otCount * rate);
+  const advances = workerAdvanceTotal(worker.id);
+  return { pCount, hCount, otCount, aCount, earned, advances, netPayable: earned - advances };
+}
+
 function addWorker() {
   const name = document.getElementById('workerName').value.trim();
   const skill = document.getElementById('workerSkill').value;
@@ -541,48 +757,97 @@ function addWorker() {
   const rate = Number(document.getElementById('workerRate').value || 0);
   const siteId = Number(document.getElementById('workerSiteSelect').value || 1);
 
-  if (!name) {
-    alert('Enter worker name.');
+  if (!name || rate <= 0) {
+    alert('Enter worker name and valid per-day rate (₹).');
     return;
   }
 
   appData.workers.push({ id: Date.now(), name, skill, payCycle, rate, siteId });
-  persist();
+  saveAllState();
   document.getElementById('workerName').value = '';
   document.getElementById('workerRate').value = '';
   renderLabour();
 }
 
-function attKey(date, siteId, workerId) {
-  return `${date}__${siteId}__${workerId}`;
+function deleteWorker(workerId) {
+  const w = (appData.workers || []).find(item => String(item.id) === String(workerId));
+  if (!w) return;
+
+  document.getElementById('deleteWorkerId').value = w.id;
+  document.getElementById('deleteWorkerTitle').textContent = `Delete Entries — ${w.name}`;
+  document.getElementById('selectAllPayoutChecks').checked = false;
+  document.getElementById('deleteWorkerProfileCheck').checked = false;
+
+  const entries = (appData.payouts || []).filter(p => String(p.workerId) === String(workerId));
+  const box = document.getElementById('deleteWorkerPayoutList');
+
+  if (!entries.length) {
+    box.innerHTML = `<div class="empty-state">No Kharchi / Uchal entries for ${escapeHtml(w.name)}.</div>`;
+  } else {
+    box.innerHTML = entries.slice().reverse().map(p => `
+      <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid #e2e8f0;border-radius:8px;cursor:pointer;">
+        <input type="checkbox" class="del-payout-cb" value="${escapeHtml(String(p.id))}" />
+        <span>
+          <strong>${fmtZeroINR(p.amount)}</strong> • ${escapeHtml(p.type || 'Uchal')}
+          <div class="item-sub">${escapeHtml(p.date || '')} • ${escapeHtml(p.mode || 'Cash')}${p.note ? ' • ' + escapeHtml(p.note) : ''}</div>
+        </span>
+      </label>
+    `).join('');
+  }
+
+  document.getElementById('deleteWorkerModal')?.classList.add('open');
+}
+
+function deleteSinglePayout(payoutId) {
+  const idx = (appData.payouts || []).findIndex(p => String(p.id) === String(payoutId));
+  if (idx === -1) return;
+  const item = appData.payouts[idx];
+  if (!confirm(`Delete ${fmtZeroINR(item.amount)} (${item.type}) for ${item.workerName} on ${item.date}?`)) return;
+
+  addSiteExpense(item.siteId, -Number(item.amount || 0));
+  appData.payouts.splice(idx, 1);
+  saveAllState();
+  renderLabour();
+  renderSites();
 }
 
 function setWorkerStatus(workerId, status) {
-  const date = document.getElementById('attDate').value;
-  const worker = appData.workers.find(w => w.id === workerId);
-  if (!worker || !date) return;
-  appData.attendance[attKey(date, worker.siteId, worker.id)] = status;
-  persist();
+  const date = document.getElementById('attDate').value || getTodayLocalISO();
+  if (date > getTodayLocalISO()) {
+    alert('Future dates cannot be marked.');
+    return;
+  }
+  const worker = appData.workers.find(w => Number(w.id) === Number(workerId));
+  if (!worker) return;
+
+  const key = attKey(date, worker.siteId, worker.id);
+  const prev = normalizeAtt(appData.attendance[key]);
+  if (status === 'P') appData.attendance[key] = { p: true, h: false, ot: prev.ot, a: false };
+  if (status === 'A') appData.attendance[key] = { p: false, h: false, ot: 0, a: true };
+  if (status === 'H') appData.attendance[key] = { p: false, h: true, ot: prev.ot, a: false };
+  if (status === 'OT') appData.attendance[key] = { p: prev.a ? false : (prev.p || !prev.h), h: prev.h, ot: prev.ot ? 0 : 1, a: false };
+
+  saveAllState();
   renderLabour();
 }
 
 function markAllPresent() {
-  const date = document.getElementById('attDate').value;
+  const date = document.getElementById('attDate').value || getTodayLocalISO();
+  if (date > getTodayLocalISO()) return alert('Future dates cannot be marked.');
   const siteFilter = document.getElementById('attSiteFilter').value;
-  if (!date) return;
+
   appData.workers
     .filter(w => siteFilter === 'all' ? true : Number(w.siteId) === Number(siteFilter))
     .forEach(w => {
-      appData.attendance[attKey(date, w.siteId, w.id)] = 'P';
+      appData.attendance[attKey(date, w.siteId, w.id)] = { p: true, h: false, ot: 0, a: false };
     });
-  persist();
+  saveAllState();
   renderLabour();
 }
 
 function copyYesterdayAttendance() {
-  const date = document.getElementById('attDate').value;
+  const date = document.getElementById('attDate').value || getTodayLocalISO();
   const siteFilter = document.getElementById('attSiteFilter').value;
-  if (!date) return;
   const d = new Date(date + 'T00:00:00');
   d.setDate(d.getDate() - 1);
   const prevDate = d.toISOString().slice(0, 10);
@@ -592,19 +857,13 @@ function copyYesterdayAttendance() {
     if (siteFilter !== 'all' && Number(w.siteId) !== Number(siteFilter)) return;
     const prev = appData.attendance[attKey(prevDate, w.siteId, w.id)];
     if (prev) {
-      appData.attendance[attKey(date, w.siteId, w.id)] = prev;
+      appData.attendance[attKey(date, w.siteId, w.id)] = typeof prev === 'string' ? prev : { ...prev };
       copied++;
     }
   });
-  persist();
+  saveAllState();
   renderLabour();
   if (copied === 0) alert(`No attendance found for ${prevDate}.`);
-}
-
-function workerAdvanceTotal(workerId) {
-  return appData.payouts
-    .filter(p => Number(p.workerId) === Number(workerId) && p.type === 'Advance (Uchal)')
-    .reduce((sum, p) => sum + Number(p.amount || 0), 0);
 }
 
 function openPayoutModal(workerId) {
@@ -612,53 +871,146 @@ function openPayoutModal(workerId) {
   if (!w) return;
   document.getElementById('payoutWorkerId').value = w.id;
   document.getElementById('payoutModalTitle').textContent = `${w.name} — Advance / Payout`;
-  document.getElementById('payoutType').value = w.payCycle === 'Monthly' ? 'Monthly Salary' : 'Kharchi / Weekly Cash';
+  document.getElementById('payoutType').value = w.payCycle === 'Monthly' ? 'Monthly Salary' : 'Advance (Uchal)';
   document.getElementById('payoutAmount').value = '';
   document.getElementById('payoutMode').value = 'Cash';
   document.getElementById('payoutNote').value = '';
   document.getElementById('payoutModal').classList.add('open');
 }
 
-function closePayoutModal() {
-  document.getElementById('payoutModal').classList.remove('open');
-}
+let isSavingPayout = false;
 
 function saveWorkerPayout() {
-  const workerId = Number(document.getElementById('payoutWorkerId').value);
-  const type = document.getElementById('payoutType').value;
-  const amount = Number(document.getElementById('payoutAmount').value);
-  const mode = document.getElementById('payoutMode').value;
-  const note = document.getElementById('payoutNote').value.trim();
+  if (isSavingPayout) return;
+  isSavingPayout = true;
 
-  if (!amount || amount <= 0) {
-    alert('Enter a valid amount.');
-    return;
+  const saveBtn = document.querySelector('#payoutModal .btn-terracotta');
+  if (saveBtn) saveBtn.disabled = true;
+
+  try {
+    const workerId = Number(document.getElementById('payoutWorkerId')?.value);
+    const type = document.getElementById('payoutType')?.value || 'Advance (Uchal)';
+    const amount = Number(document.getElementById('payoutAmount')?.value);
+    const mode = document.getElementById('payoutMode')?.value || 'Cash';
+    const note = (document.getElementById('payoutNote')?.value || '').trim();
+    const date = document.getElementById('attDate')?.value || getTodayLocalISO();
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      alert('Enter a valid amount.');
+      return;
+    }
+    const w = (appData.workers || []).find(item => Number(item.id) === workerId);
+    if (!w) return;
+
+    appData.payouts.push({
+      id: `pay_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      date,
+      workerId: w.id,
+      workerName: w.name,
+      siteId: w.siteId,
+      type,
+      amount,
+      mode,
+      note
+    });
+
+    addSiteExpense(w.siteId, amount);
+    saveAllState();
+    renderLabour();
+    renderSites();
+    if (typeof activeCalWorkerId !== 'undefined' && Number(activeCalWorkerId) === workerId) {
+      renderWorkerCalendarModal();
+    }
+  } finally {
+    isSavingPayout = false;
+    if (saveBtn) saveBtn.disabled = false;
+    closePayoutModal();
   }
+}
+function closePayoutModal() {
+  document.getElementById('payoutModal')?.classList.remove('open');
+}
 
-  const w = appData.workers.find(item => Number(item.id) === workerId);
-  if (!w) return;
+function openWorkerCalendarModal(workerId) {
+  activeCalWorkerId = Number(workerId);
+  const curDate = document.getElementById('attDate').value || getTodayLocalISO();
+  activeCalMonth = curDate.slice(0, 7);
+  renderWorkerCalendarModal();
+  document.getElementById('workerCalendarModal')?.classList.add('open');
+}
 
-  appData.payouts.push({
-    id: Date.now(),
-    date: new Date().toISOString().slice(0, 10),
-    workerId: w.id,
-    workerName: w.name,
-    siteId: w.siteId,
-    type,
-    amount,
-    mode,
-    note
-  });
-  addSiteExpense(w.siteId, amount);
-  persist();
+function closeWorkerCalendarModal() {
+  activeCalWorkerId = null;
+  document.getElementById('workerCalendarModal')?.classList.remove('open');
+}
+
+function shiftCalendarMonth(delta) {
+  const [y, m] = activeCalMonth.split('-').map(Number);
+  const next = new Date(y, m - 1 + delta, 1);
+  activeCalMonth = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`;
+  renderWorkerCalendarModal();
+}
+
+function toggleCalendarDay(dateKey) {
+  if (!activeCalWorkerId || dateKey > getTodayLocalISO()) return;
+  const worker = appData.workers.find(w => Number(w.id) === Number(activeCalWorkerId));
+  if (!worker) return;
+
+  const key = attKey(dateKey, worker.siteId, worker.id);
+  const next = cycleAtt(appData.attendance[key]);
+  if (next) appData.attendance[key] = next;
+  else delete appData.attendance[key];
+
+  saveAllState();
+  renderWorkerCalendarModal();
   renderLabour();
-  renderSites();
-  closePayoutModal();
+}
+
+function renderWorkerCalendarModal() {
+  const worker = appData.workers.find(w => Number(w.id) === Number(activeCalWorkerId));
+  if (!worker) return;
+
+  const [year, month] = activeCalMonth.split('-').map(Number);
+  const firstDay = new Date(year, month - 1, 1).getDay();
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const today = getTodayLocalISO();
+
+  document.getElementById('calWorkerTitle').textContent = `${worker.name} — ₹${Number(worker.rate || 0).toLocaleString('en-IN')}/day`;
+  document.getElementById('calMonthLabel').textContent = new Date(year, month - 1, 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+
+  const cells = [];
+  for (let i = 0; i < firstDay; i++) cells.push(`<div></div>`);
+  for (let day = 1; day <= daysInMonth; day++) {
+    const dateKey = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const e = normalizeAtt(appData.attendance[attKey(dateKey, worker.siteId, worker.id)]);
+    const disabled = dateKey > today;
+    let badge = '—', bg = '#f8fafc';
+    if (e.a) { badge = 'A'; bg = '#fee2e2'; }
+    else if (e.h) { badge = e.ot ? 'H+OT' : 'H'; bg = '#fef3c7'; }
+    else if (e.p) { badge = e.ot ? 'P+OT' : 'P'; bg = '#dcfce7'; }
+    else if (e.ot) { badge = 'OT'; bg = '#e0e7ff'; }
+
+    cells.push(`
+      <button type="button" ${disabled ? 'disabled' : ''} onclick="toggleCalendarDay('${dateKey}')"
+        style="padding:8px 4px;border-radius:8px;border:1px solid #cbd5e1;background:${bg};opacity:${disabled ? 0.45 : 1};cursor:${disabled ? 'not-allowed' : 'pointer'};">
+        <div style="font-weight:700;">${day}</div>
+        <div style="font-size:11px;">${badge}</div>
+      </button>
+    `);
+  }
+  document.getElementById('workerCalendarGrid').innerHTML = cells.join('');
+
+  const m = computeWorkerStats(worker, activeCalMonth);
+  const all = computeWorkerStats(worker, '');
+  document.getElementById('workerCalendarSummary').innerHTML = `
+    <div>Month (${activeCalMonth}): P=${m.pCount}, H=${m.hCount}, OT=${m.otCount}, A=${m.aCount} | Earned: <strong>${fmtZeroINR(m.earned)}</strong></div>
+    <div style="margin-top:4px;">All-Time Earned: ${fmtZeroINR(all.earned)} − Advances/Kharchi: ${fmtZeroINR(all.advances)} = <strong>Net Payable: ${fmtZeroINR(all.netPayable)}</strong></div>
+  `;
 }
 
 function renderLabour() {
   syncSiteDropdowns();
-  const date = document.getElementById('attDate').value;
+  const date = document.getElementById('attDate').value || getTodayLocalISO();
   const siteFilter = document.getElementById('attSiteFilter').value;
   const listEl = document.getElementById('workerList');
   const pillsEl = document.getElementById('attSummaryPills');
@@ -670,11 +1022,11 @@ function renderLabour() {
 
   let p = 0, a = 0, h = 0, ot = 0;
   filtered.forEach(w => {
-    const st = appData.attendance[attKey(date, w.siteId, w.id)];
-    if (st === 'P') p++;
-    else if (st === 'A') a++;
-    else if (st === 'H') h++;
-    else if (st === 'OT') ot++;
+    const e = normalizeAtt(appData.attendance[attKey(date, w.siteId, w.id)]);
+    if (e.p) p++;
+    if (e.a) a++;
+    if (e.h) h++;
+    ot += Number(e.ot || 0);
   });
 
   pillsEl.innerHTML = `
@@ -689,31 +1041,31 @@ function renderLabour() {
     listEl.innerHTML = `<div class="empty-state">No workers added yet.</div>`;
   } else {
     listEl.innerHTML = filtered.map(w => {
-      const st = appData.attendance[attKey(date, w.siteId, w.id)] || '';
+      const e = normalizeAtt(appData.attendance[attKey(date, w.siteId, w.id)]);
       const siteObj = appData.sites.find(s => Number(s.id) === Number(w.siteId));
       const sText = siteObj ? siteLabelText(siteObj) : `Site ${w.siteId}`;
-      const rateText = w.rate ? `₹ ${Number(w.rate).toLocaleString('en-IN')}` : 'Rate: —';
-      const adv = workerAdvanceTotal(w.id);
+      const stats = computeWorkerStats(w, '');
 
       return `
         <div class="worker-row">
           <div>
-            <div class="worker-name">${escapeHtml(w.name)}</div>
-            <div class="worker-meta">${escapeHtml(sText)} • ${escapeHtml(w.skill)} • ${escapeHtml(w.payCycle)} • ${rateText}${adv > 0 ? ` • Uchal: ₹ ${adv.toLocaleString('en-IN')}` : ''}</div>
+            <button type="button" class="worker-name" style="background:none;border:none;padding:0;cursor:pointer;text-decoration:underline;" onclick="openWorkerCalendarModal(${w.id})">${escapeHtml(w.name)}</button>
+            <div class="worker-meta">${escapeHtml(sText)} • ${escapeHtml(w.skill)} • ₹${Number(w.rate || 0).toLocaleString('en-IN')}/day • Earned ${fmtZeroINR(stats.earned)} • Adv ${fmtZeroINR(stats.advances)} • <strong>Net ${fmtZeroINR(stats.netPayable)}</strong></div>
           </div>
           <div class="status-btns">
-            <button class="st-btn ${st === 'P' ? 'active-P' : ''}" onclick="setWorkerStatus(${w.id}, 'P')">P</button>
-            <button class="st-btn ${st === 'A' ? 'active-A' : ''}" onclick="setWorkerStatus(${w.id}, 'A')">A</button>
-            <button class="st-btn ${st === 'H' ? 'active-H' : ''}" onclick="setWorkerStatus(${w.id}, 'H')">H</button>
-            <button class="st-btn ${st === 'OT' ? 'active-OT' : ''}" onclick="setWorkerStatus(${w.id}, 'OT')">OT</button>
+            <button class="st-btn ${e.p ? 'active-P' : ''}" onclick="setWorkerStatus(${w.id}, 'P')">P</button>
+            <button class="st-btn ${e.a ? 'active-A' : ''}" onclick="setWorkerStatus(${w.id}, 'A')">A</button>
+            <button class="st-btn ${e.h ? 'active-H' : ''}" onclick="setWorkerStatus(${w.id}, 'H')">H</button>
+            <button class="st-btn ${e.ot ? 'active-OT' : ''}" onclick="setWorkerStatus(${w.id}, 'OT')">OT</button>
             <button class="btn-soft" style="padding:6px 10px;font-size:12px;" onclick="openPayoutModal(${w.id})">Uchal / Pay</button>
+            <button class="btn-outline" style="padding:6px 10px;font-size:12px;" onclick="deleteWorker(${w.id})">Delete</button>
           </div>
         </div>
       `;
     }).join('');
   }
 
-  const visiblePayouts = appData.payouts.filter(item =>
+  const visiblePayouts = (appData.payouts || []).filter(item =>
     siteFilter === 'all' ? true : Number(item.siteId) === Number(siteFilter)
   );
 
@@ -1351,3 +1703,121 @@ try {
     hideSplash();
   }
 } catch (e) {}
+window.toggleAllPayoutChecks = function (checked) {
+  document.querySelectorAll('#deleteWorkerPayoutList .del-payout-cb').forEach(cb => {
+    cb.checked = checked;
+  });
+};
+
+window.clearDeleteModalChecks = function () {
+  window.toggleAllPayoutChecks(false);
+  const allCb = document.getElementById('selectAllPayoutChecks');
+  const profCb = document.getElementById('deleteWorkerProfileCheck');
+  if (allCb) allCb.checked = false;
+  if (profCb) profCb.checked = false;
+};
+
+window.confirmSelectedWorkerDeletes = function () {
+  const workerId = Number(document.getElementById('deleteWorkerId')?.value);
+  const w = (appData.workers || []).find(item => Number(item.id) === workerId);
+  if (!w) return;
+
+  const selectedIds = new Set(
+    Array.from(document.querySelectorAll('#deleteWorkerPayoutList .del-payout-cb:checked')).map(cb => String(cb.value))
+  );
+  const removeProfile = Boolean(document.getElementById('deleteWorkerProfileCheck')?.checked);
+
+  if (!selectedIds.size && !removeProfile) {
+    alert('Tick at least one Kharchi/Uchal entry to delete.');
+    return;
+  }
+
+  const msg = removeProfile
+    ? `Delete ${selectedIds.size} selected entry(s) AND remove "${w.name}" + attendance?`
+    : `Delete ${selectedIds.size} selected Kharchi/Uchal entry(s) for "${w.name}"?`;
+  if (!confirm(msg)) return;
+
+  let refund = 0;
+  appData.payouts = (appData.payouts || []).filter(p => {
+    const matchWorker = Number(p.workerId) === workerId;
+    const matchSelected = matchWorker && selectedIds.has(String(p.id));
+    const matchProfileDrop = removeProfile && matchWorker;
+    if (matchSelected || matchProfileDrop) {
+      refund += Number(p.amount || 0);
+      return false;
+    }
+    return true;
+  });
+    const workerObj = (appData.workers || []).find(w => Number(w.id) === Number(workerId));
+  if (workerObj && typeof syncSiteSpentFromPayouts === 'function') {
+    syncSiteSpentFromPayouts(workerObj.siteId);
+  }
+
+  if (refund > 0 && typeof addSiteExpense === 'function') addSiteExpense(w.siteId, -refund);
+
+  if (removeProfile) {
+    const suffix = `__${w.siteId}__${w.id}`;
+    Object.keys(appData.attendance || {}).forEach(k => {
+      if (k.endsWith(suffix)) delete appData.attendance[k];
+    });
+    appData.workers = appData.workers.filter(item => Number(item.id) !== workerId);
+    if (typeof activeCalWorkerId !== 'undefined' && Number(activeCalWorkerId) === workerId && typeof closeWorkerCalendarModal === 'function') {
+      closeWorkerCalendarModal();
+    }
+  }
+
+  if (typeof closeDeleteWorkerModal === 'function') closeDeleteWorkerModal();
+  document.getElementById('deleteWorkerModal')?.classList.remove('open');
+  if (typeof saveAllState === 'function') saveAllState();
+  if (typeof renderLabour === 'function') renderLabour();
+  if (typeof renderSites === 'function') renderSites();
+};
+window.deleteSite = function (siteId) {
+  const targetId = String(siteId);
+  const sites = appData.sites || [];
+  const site = sites.find(s => String(s.id) === targetId);
+  if (!site) return;
+
+  if (Number(site.id) === 1 || String(site.name || '').trim().toLowerCase() === 'site 1') {
+    alert('Site 1 cannot be deleted.');
+    return;
+  }
+
+  const workerCount = (appData.workers || []).filter(w => String(w.siteId) === targetId).length;
+  const payoutCount = (appData.payouts || []).filter(p => String(p.siteId) === targetId).length;
+  const siteName = site.name || `Site ${site.id}`;
+
+  const firstOk = confirm(
+    `Delete "${siteName}"?\nLinked records found: ${workerCount} worker(s), ${payoutCount} Kharchi/Uchal entry(s).`
+  );
+  if (!firstOk) return;
+
+  const finalOk = confirm(
+    `FINAL CONFIRMATION: Permanently delete "${siteName}" and all its saved details? Click OK only if you are 100% sure.`
+  );
+  if (!finalOk) return;
+
+  appData.sites = sites.filter(s => String(s.id) !== targetId);
+  if (typeof saveAllState === 'function') saveAllState();
+  if (typeof renderSites === 'function') renderSites();
+  if (typeof renderLabour === 'function') renderLabour();
+};
+window.syncSiteSpentFromPayouts = function (siteId) {
+  const sid = String(siteId);
+  const site = (appData.sites || []).find(s => String(s.id) === sid);
+  if (!site) return;
+
+  const sitePayouts = (appData.payouts || []).filter(p => String(p.siteId) === sid);
+  site.spent = sitePayouts.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  site.spentCash = sitePayouts
+    .filter(p => String(p.mode || '').toLowerCase() === 'cash')
+    .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  site.spentGpay = sitePayouts
+    .filter(p => String(p.mode || '').toLowerCase() !== 'cash')
+    .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+};
+window.addEventListener('DOMContentLoaded', () => {
+  if (!getAuthSession()) {
+    openLoginModal();
+  }
+});

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'malesh-civil-v2';
+const CACHE_NAME = 'himalaya-construction-v1';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

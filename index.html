@@ -14,44 +14,115 @@
 <body>
   <div id="splash-screen" class="splash-screen">
     <img src="assets/logo-512.png" alt="Himalaya Construction" class="splash-logo" />
-      </div>
+  </div>
 
   <header class="topbar topbar-brand-row">
     <img src="assets/logo-mark.png" alt="Himalaya Construction Logo" class="topbar-strip-logo" style="cursor:pointer;" onclick="openLoginModal()" title="Click to Login / Switch Account" />
-  <div>
-            <h1>Himalaya Construction</h1>
-      <p>Active Sites • Labours • Suppliers & Challans • Excel Reports</p>
+    <div>
+      <h1>Himalaya Construction</h1>
+      <p>Subcontractors • Supervisors • Suppliers • Labours • Sites</p>
     </div>
-    <div class="top-btns" id="sitesTopBtns">
-  <button class="btn-soft" onclick="addNewSite()">+ Add Site</button>
-  <button class="btn-terracotta" onclick="openPaymentModal(1)">+ Receive ₹</button>
-</div>
+    <div class="top-btns" id="sitesTopBtns" style="display:none;">
+      <button class="btn-soft" onclick="addNewSite()">+ Add Site</button>
+      <button class="btn-terracotta" onclick="openPaymentModal(1)">+ Receive ₹</button>
+    </div>
+    <button type="button" class="btn-outline" id="logoutBtn" onclick="if (typeof logoutClient==='function') logoutClient(); else { if (confirm('Log out of this account?')) { localStorage.removeItem('hc_auth_token'); localStorage.removeItem('hc_session'); sessionStorage.clear(); const m=document.getElementById('authLoginModal'); if(m){ m.style.display='flex'; m.classList.add('open'); } } }" style="margin-left:auto;">Logout</button>
+
   </header>
+
   <aside class="sidebar">
     <div class="brand">
       <h2>Himalaya Construction</h2>
       <span>Site & Project Suite</span>
     </div>
-    <button class="side-btn active" data-tab="sites" onclick="switchTab('sites')">Sites & Clients</button>
+    <button class="side-btn active" data-tab="suppliers" onclick="switchTab('suppliers')">Subcontractors & Suppliers</button>
     <button class="side-btn" data-tab="labour" onclick="switchTab('labour')">Labour & Attendance</button>
-    <button class="side-btn" data-tab="suppliers" onclick="switchTab('suppliers')">Suppliers & Challans</button>
+    <button class="side-btn" data-tab="sites" onclick="switchTab('sites')">Sites & Payments</button>
     <button class="side-btn" data-tab="reports" onclick="switchTab('reports')">Reports & Excel</button>
   </aside>
 
   <main class="main">
-    <section id="tab-sites">
-      <div class="toolbar">
-        <input type="text" id="siteSearch" class="search-input" placeholder="Search site or client..." oninput="renderSites()" />
-        <div class="filter-row">
-          <button class="chip active" onclick="setFilter('all', this)">All Sites</button>
-          <button class="chip" onclick="setFilter('cash', this)">Cash</button>
-          <button class="chip" onclick="setFilter('gpay', this)">GPay / Online</button>
-          <button class="btn-plus" title="Add New Site" onclick="addNewSite()">+</button>
+    <!-- PAGE 1: SUBCONTRACTORS -> SITE SUPERVISORS -> SUPPLIERS -->
+    <section id="tab-suppliers">
+      <!-- 1. SUBCONTRACTORS -->
+      <div class="panel-card">
+        <div class="panel-title" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <span>Subcontractors & Stage Payments</span>
+          <span class="att-pill" id="subConCountBadge">Subcontractors: 0</span>
+        </div>
+        <div class="form-grid-4">
+          <input type="text" id="subConName" class="field-input" placeholder="Subcontractor name" />
+          <select id="subConSiteSelect" class="field-select"></select>
+          <input type="text" id="subConWork" class="field-input" placeholder="Work / Stage (e.g. Plinth, 1st Slab)" />
+          <input type="date" id="subConDate" class="field-input" />
+        </div>
+        <div class="form-grid-4" style="margin-top:10px;">
+          <input type="number" id="subConAmount" class="field-input" placeholder="Amount Paid (₹)" />
+          <select id="subConMode" class="field-select">
+            <option value="Cash">Cash</option>
+            <option value="GPay">GPay / Online</option>
+          </select>
+          <input type="text" id="subConNote" class="field-input" placeholder="Note (optional)" />
+          <button class="btn-terracotta" onclick="addSubcontractorPayment()">+ Save Entry</button>
+        </div>
+        <div style="font-size:12px;color:#64748b;margin-top:8px;">
+          Tip: Tap or click on any subcontractor's name below to view full date, site & work history.
+        </div>
+        <div class="item-list" id="subConList" style="margin-top:12px;"></div>
+      </div>
+
+      <!-- 2. SITE SUPERVISORS -->
+      <div class="panel-card">
+        <div class="panel-title" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <span>Site Supervisors, Payouts & Work Notes</span>
+          <span class="att-pill" id="supervisorCountBadge">Supervisors: 0</span>
+        </div>
+        <div class="form-grid-4">
+          <input type="text" id="supVisName" class="field-input" placeholder="Supervisor name" />
+          <input type="text" id="supVisPhone" class="field-input" placeholder="Phone (optional)" />
+          <select id="supVisSiteSelect" class="field-select"></select>
+          <button class="btn-terracotta" onclick="addSupervisor()">+ Add Supervisor</button>
+        </div>
+        <div class="item-list" id="supervisorList" style="margin-top:14px;"></div>
+      </div>
+
+      <!-- 3. SUPPLIERS (NO CHALLAN REQUIRED) -->
+      <div class="panel-card">
+        <div class="panel-title">Add Supplier Bill</div>
+        <div class="form-grid-4">
+          <input type="text" id="supName" class="field-input" placeholder="Supplier / Karkhana name" />
+          <select id="supCategory" class="field-select">
+            <option value="Wood Karkhana">Wood Karkhana</option>
+            <option value="Cement">Cement</option>
+            <option value="Tiles & Sanitary">Tiles & Sanitary</option>
+            <option value="Steel & Hardware">Steel & Hardware</option>
+            <option value="Other">Other</option>
+          </select>
+          <input type="number" id="supBillAmt" class="field-input" placeholder="Bill Amount (₹)" />
+          <select id="supSiteSelect" class="field-select"></select>
+        </div>
+        <div class="form-grid-4" style="margin-top:10px;">
+          <input type="number" id="supPaidAmt" class="field-input" placeholder="Paid Now (₹, optional)" />
+          <select id="supPayMode" class="field-select">
+            <option value="Cash">Cash</option>
+            <option value="GPay">GPay / Online</option>
+          </select>
+          <div style="grid-column: span 2; display:flex; justify-content:flex-end;">
+            <button class="btn-terracotta" onclick="addSupplierBill()">+ Save Supplier Bill</button>
+          </div>
         </div>
       </div>
-      <div class="sites-grid" id="sitesGrid"></div>
+
+      <div class="panel-card">
+        <div class="panel-title" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <span>Supplier Ledger & Pending Balances</span>
+          <span class="att-pill" id="supplierCountBadge">Suppliers: 0</span>
+        </div>
+        <div class="item-list" id="supplierList"></div>
+      </div>
     </section>
 
+    <!-- PAGE 2: LABOUR & ATTENDANCE -->
     <section id="tab-labour" style="display:none;">
       <div class="panel-card">
         <div class="panel-title">Add Worker to Roster</div>
@@ -92,58 +163,21 @@
       </div>
     </section>
 
-    <section id="tab-suppliers" style="display:none;">
-      <div class="panel-card">
-        <div class="panel-title">Add Supplier Bill & Challan</div>
-        <div class="form-grid-4">
-          <input type="text" id="supName" class="field-input" placeholder="Supplier / Karkhana name" />
-          <select id="supCategory" class="field-select">
-            <option value="Wood Karkhana">Wood Karkhana</option>
-            <option value="Cement">Cement</option>
-            <option value="Tiles & Sanitary">Tiles & Sanitary</option>
-            <option value="Steel & Hardware">Steel & Hardware</option>
-            <option value="Other">Other</option>
-          </select>
-          <input type="number" id="supBillAmt" class="field-input" placeholder="Bill Amount (₹)" />
-          <select id="supSiteSelect" class="field-select"></select>
-        </div>
-        <div class="form-grid-4" style="margin-top:10px;">
-          <input type="number" id="supPaidAmt" class="field-input" placeholder="Paid Now (₹, optional)" />
-          <select id="supPayMode" class="field-select">
-            <option value="Cash">Cash</option>
-            <option value="GPay">GPay / Online</option>
-          </select>
-          <input type="text" id="supChallanRef" class="field-input" placeholder="Challan / Bill No." />
-          <input type="file" id="supChallanFile" class="field-input" accept="image/*" />
-        </div>
-        <div style="margin-top:12px;display:flex;justify-content:flex-end;">
-          <button class="btn-terracotta" onclick="addSupplierBill()">+ Save Supplier Bill</button>
+    <!-- PAGE 3: SITES & PAYMENTS -->
+    <section id="tab-sites" style="display:none;">
+      <div class="toolbar">
+        <input type="text" id="siteSearch" class="search-input" placeholder="Search site or client..." oninput="renderSites()" />
+        <div class="filter-row">
+          <button class="chip active" onclick="setFilter('all', this)">All Sites</button>
+          <button class="chip" onclick="setFilter('cash', this)">Cash</button>
+          <button class="chip" onclick="setFilter('gpay', this)">GPay / Online</button>
+          <button class="btn-plus" title="Add New Site" onclick="addNewSite()">+</button>
         </div>
       </div>
-
-      <div class="panel-card">
-        <div class="panel-title" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-          <span>Supplier Ledger & Pending Balances</span>
-          <span class="att-pill" id="supplierCountBadge">Suppliers: 0</span>
-        </div>
-        <div class="item-list" id="supplierList"></div>
-      </div>
-
-      <div class="panel-card">
-        <div class="panel-title" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-          <span>Site Supervisors, Payouts & Work Notes</span>
-          <span class="att-pill" id="supervisorCountBadge">Supervisors: 0</span>
-        </div>
-        <div class="form-grid-4">
-          <input type="text" id="supVisName" class="field-input" placeholder="Supervisor name" />
-          <input type="text" id="supVisPhone" class="field-input" placeholder="Phone (optional)" />
-          <select id="supVisSiteSelect" class="field-select"></select>
-          <button class="btn-terracotta" onclick="addSupervisor()">+ Add Supervisor</button>
-        </div>
-        <div class="item-list" id="supervisorList" style="margin-top:14px;"></div>
-      </div>
+      <div class="sites-grid" id="sitesGrid"></div>
     </section>
 
+    <!-- PAGE 4: REPORTS & EXCEL -->
     <section id="tab-reports" style="display:none;">
       <div class="panel-card">
         <div class="panel-title">Cash vs. GPay / Online Summary</div>
@@ -166,11 +200,26 @@
   </main>
 
   <nav class="bottom-nav">
-    <button class="nav-btn active" data-tab="sites" onclick="switchTab('sites')"><span>Sites</span></button>
+    <button class="nav-btn active" data-tab="suppliers" onclick="switchTab('suppliers')"><span>Subcontractors</span></button>
     <button class="nav-btn" data-tab="labour" onclick="switchTab('labour')"><span>Labour</span></button>
-    <button class="nav-btn" data-tab="suppliers" onclick="switchTab('suppliers')"><span>Suppliers</span></button>
+    <button class="nav-btn" data-tab="sites" onclick="switchTab('sites')"><span>Sites</span></button>
     <button class="nav-btn" data-tab="reports" onclick="switchTab('reports')"><span>Reports</span></button>
   </nav>
+
+  <!-- QUICK REFERENCE MODAL FOR SUBCONTRACTOR -->
+  <div class="modal-backdrop" id="subConHistoryModal" onclick="closeSubConHistoryModal()">
+    <div class="modal" style="max-width:580px;" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 id="subConHistoryTitle">Subcontractor Quick Reference</h3>
+        <button type="button" class="btn-outline" onclick="closeSubConHistoryModal()">Close</button>
+      </div>
+      <div id="subConHistorySummary" style="margin-bottom:10px;font-weight:600;"></div>
+      <div id="subConHistoryList" class="item-list" style="max-height:340px;overflow:auto;"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn-outline" onclick="closeSubConHistoryModal()">Close</button>
+      </div>
+    </div>
+  </div>
 
   <div class="modal-backdrop" id="editSiteModal">
     <div class="modal">
@@ -313,14 +362,15 @@
 
   <div class="modal-backdrop" id="photoModal" onclick="closePhotoModal()">
     <div class="modal" onclick="event.stopPropagation()">
-      <h3>Challan Photo</h3>
-      <img id="photoModalImg" src="" alt="Challan" style="width:100%;border-radius:10px;border:1px solid var(--border);" />
+      <h3>Photo</h3>
+      <img id="photoModalImg" src="" alt="Photo" style="width:100%;border-radius:10px;border:1px solid var(--border);" />
       <div class="modal-footer">
         <button class="btn-outline" onclick="closePhotoModal()">Close</button>
       </div>
     </div>
   </div>
-<div class="modal-backdrop" id="receivedHistoryModal" onclick="closeReceivedHistoryModal()">
+
+  <div class="modal-backdrop" id="receivedHistoryModal" onclick="closeReceivedHistoryModal()">
     <div class="modal history-modal" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 id="receivedHistoryTitle">Received History</h3>
@@ -361,6 +411,7 @@
       </div>
     </div>
   </div>
+
   <div class="modal-backdrop" id="excelRangeModal" onclick="closeExcelRangeModal()">
     <div class="modal" onclick="event.stopPropagation()">
       <div class="modal-header">
@@ -381,7 +432,8 @@
       </div>
     </div>
   </div>
-    <div class="modal-backdrop" id="workerCalendarModal" onclick="closeWorkerCalendarModal()">
+
+  <div class="modal-backdrop" id="workerCalendarModal" onclick="closeWorkerCalendarModal()">
     <div class="modal" style="max-width:680px;" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 id="calWorkerTitle">Worker Calendar</h3>
@@ -399,7 +451,8 @@
       <div id="workerCalendarSummary" style="margin-top:12px;"></div>
     </div>
   </div>
-      <div class="modal-backdrop" id="deleteWorkerModal" onclick="closeDeleteWorkerModal()">
+
+  <div class="modal-backdrop" id="deleteWorkerModal" onclick="closeDeleteWorkerModal()">
     <div class="modal" style="max-width:540px;" onclick="event.stopPropagation()">
       <h3 id="deleteWorkerTitle">Select Entries to Delete</h3>
       <input type="hidden" id="deleteWorkerId" />
@@ -421,8 +474,7 @@
       </div>
     </div>
   </div>
-    <!-- Add inside <header class="topbar topbar-brand-row"> on the logo <img> -->
-    <!-- Paste right before <script src="app.js"></script> -->
+
   <div class="modal-backdrop" id="authLoginModal" style="display:none;z-index:9999;">
     <div class="modal" onclick="event.stopPropagation()">
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
@@ -465,7 +517,16 @@
       <button type="button" class="btn-terracotta" onclick="openLoginModal(true)">Switch Account / Retry</button>
     </div>
   </div>
-
   <script src="app.js"></script>
+  <div id="hcLogoutConfirm" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:center;justify-content:center;">
+  <div style="background:#fff;padding:20px;border-radius:12px;max-width:340px;width:90%;box-shadow:0 10px 30px rgba(0,0,0,.2);">
+    <div style="font-weight:700;margin-bottom:6px;">Himalaya Construction</div>
+    <div style="margin-bottom:16px;">Log out of this account?</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;">
+      <button type="button" class="btn-outline" onclick="document.getElementById('hcLogoutConfirm').style.display='none'">Cancel</button>
+      <button type="button" class="btn-terracotta" onclick="localStorage.clear();sessionStorage.clear();document.getElementById('hcLogoutConfirm').style.display='none';const m=document.getElementById('authLoginModal');if(m){m.style.display='flex';m.classList.add('open');}">Logout</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>

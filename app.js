@@ -693,6 +693,9 @@ function saveAllState() {
   } catch (e) {
     console.warn('Subfolder storage warning:', e);
   }
+  if (typeof saveStateToCloud === 'function') {
+    saveStateToCloud();
+  }
 }
 
 function attKey(date, siteId, workerId) {
